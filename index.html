@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fledge Base Console</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header class="top">
+      <div class="brand">
+        <p class="eyebrow">Planet Nine Base</p>
+        <h1>Fledge Base Console</h1>
+      </div>
+      <div class="status-stack">
+        <div class="host">Target: <code>http://104.236.222.102</code></div>
+        <div class="pills compact">
+          <span class="pill soft">UUID: <strong id="session-uuid">-</strong></span>
+          <span class="pill soft">Emoji: <strong id="session-emoji">-</strong></span>
+          <span class="pill soft">Hash: <strong id="session-hash">-</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <section class="layout">
+      <div class="column">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Identity</p>
+              <h2>Keys &amp; onboarding</h2>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <div class="form-row">
+              <label for="hash-input">Hash / state id</label>
+              <div class="inline">
+                <input id="hash-input" type="text" placeholder="hash-abc123" />
+                <button id="btn-random-hash" class="ghost">Random</button>
+              </div>
+            </div>
+            <div class="form-row two">
+              <div>
+                <label for="pubkey-display">Public key</label>
+                <input id="pubkey-display" type="text" readonly placeholder="Generate keys first" />
+              </div>
+              <div>
+                <label for="privkey-display">Private key</label>
+                <input id="privkey-display" type="text" readonly placeholder="Generate keys first" />
+              </div>
+            </div>
+            <div class="actions wrap">
+              <button id="btn-gen-keys" class="primary">Generate keys</button>
+              <button id="btn-mint" class="secondary" disabled>Mint &amp; register</button>
+              <button id="btn-login" class="secondary">Login</button>
+              <button id="btn-logout" class="ghost">Logout</button>
+              <button id="btn-copy-uuid" class="ghost">Copy UUID</button>
+              <button id="btn-copy-emojicode" class="ghost">Copy emojicode</button>
+              <button id="btn-restore-login" class="ghost">Login with saved identity</button>
+              <button id="btn-export-id" class="ghost">Download identity</button>
+              <label class="btn-file ghost">
+                Upload identity
+                <input id="btn-import-id" type="file" accept="application/json" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Profile</p>
+              <h2>BDO profile</h2>
+            </div>
+            <div class="actions slim">
+              <button id="btn-load-profile" class="ghost">Load</button>
+              <button id="btn-save-profile" class="primary">Save</button>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <div class="form-row two">
+              <div>
+                <label for="profile-name">Display name</label>
+                <input id="profile-name" type="text" placeholder="Your name" />
+              </div>
+              <div>
+                <label for="profile-email">Email</label>
+                <input id="profile-email" type="email" placeholder="you@example.com" />
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="profile-bio">Bio</label>
+              <textarea id="profile-bio" rows="3" placeholder="Short bio"></textarea>
+            </div>
+            <div class="preview-box">
+              <p class="eyebrow">Preview</p>
+              <div class="list slim" id="profile-preview">
+                <div class="muted">Save or load to refresh.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Store</p>
+              <h2>Mini store &amp; referral</h2>
+              <p class="muted small">Fledge Base is the only global store. Mini store is optional.</p>
+            </div>
+            <div class="actions slim">
+              <button id="btn-create-store" class="primary">Save store</button>
+              <button id="btn-copy-ref" class="ghost">Copy link</button>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <div class="form-row">
+              <label for="store-name">Store name</label>
+              <input id="store-name" type="text" placeholder="My Fledge Store" />
+            </div>
+            <div class="form-row two">
+              <div>
+                <label for="store-public">Visibility</label>
+                <select id="store-public">
+                  <option value="true">Listed (discoverable)</option>
+                  <option value="false">Unlisted (mini only)</option>
+                </select>
+              </div>
+              <div class="preview-box small">
+                <p class="eyebrow tiny">Referral</p>
+                <div class="pills compact">
+                  <span class="pill soft">Link: <strong id="store-referral">-</strong></span>
+                  <span class="pill soft">Code: <strong id="store-code">-</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="column">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Products</p>
+              <h2>Sanora catalog</h2>
+            </div>
+            <div class="actions slim">
+              <button id="btn-save-product" class="primary">Save product</button>
+              <button id="btn-load-my-products" class="ghost">Refresh mine</button>
+              <button id="btn-load-global" class="ghost">Refresh global</button>
+              <button id="btn-seed-products" class="ghost">Seed starter products</button>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <div class="list-block">
+              <div class="list-head">
+                <p class="eyebrow tiny">Filters</p>
+              </div>
+              <div class="form-row two">
+                <div>
+                  <label for="filter-store">StoreId</label>
+                  <input id="filter-store" type="text" placeholder="Store/referral code" />
+                </div>
+                <div>
+                  <label for="filter-query">Search title</label>
+                  <input id="filter-query" type="text" placeholder="Search" />
+                </div>
+              </div>
+              <div class="form-row two">
+                <div>
+                  <label for="filter-visibility">Visibility</label>
+                  <select id="filter-visibility">
+                    <option value="all">All</option>
+                    <option value="public">Public</option>
+                    <option value="private">Private</option>
+                  </select>
+                </div>
+                <div class="actions slim">
+                  <button id="btn-apply-filters" class="secondary">Apply filters</button>
+                  <button id="btn-clear-filters" class="ghost">Clear</button>
+                </div>
+              </div>
+            </div>
+            <div class="form-row two">
+              <div>
+                <label for="product-title">Title</label>
+                <input id="product-title" type="text" placeholder="Awesome thing" />
+              </div>
+              <div>
+                <label for="product-price">Price (USD)</label>
+                <input id="product-price" type="text" placeholder="19.99" />
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="product-description">Description</label>
+              <textarea id="product-description" rows="3" placeholder="Describe it"></textarea>
+            </div>
+            <div class="form-row two">
+              <div>
+                <label for="product-photo">Photo URL</label>
+                <input id="product-photo" type="text" placeholder="https://..." />
+              </div>
+              <div>
+                <label for="product-public">Visibility</label>
+                <select id="product-public">
+                  <option value="global">Global (store + global)</option>
+                  <option value="store">Store only</option>
+                  <option value="private">Private (hidden)</option>
+                </select>
+              </div>
+            </div>
+            <div class="list-block">
+              <div class="list-head">
+                <p class="eyebrow tiny">My products</p>
+              </div>
+              <ul id="product-list" class="list slim"></ul>
+            </div>
+            <div class="list-block">
+              <div class="list-head">
+                <p class="eyebrow tiny">Global products</p>
+              </div>
+              <ul id="global-list" class="list slim"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Prof</p>
+              <h2>Public card (read-only)</h2>
+            </div>
+            <div class="actions slim">
+              <button id="btn-load-prof" class="secondary">Load</button>
+              <button id="btn-copy-prof" class="ghost">Copy URL</button>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <div class="form-row">
+              <label for="prof-id">Prof identifier</label>
+              <input id="prof-id" type="text" placeholder="uuid or pubKey or emojicode or demo" />
+            </div>
+            <div class="list-block">
+              <div class="list-head">
+                <p class="eyebrow tiny">Profile preview</p>
+              </div>
+              <ul class="list slim" id="prof-preview"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">BDO &amp; system</p>
+              <h2>Raw BDO JSON</h2>
+            </div>
+            <div class="actions slim">
+              <button id="btn-fetch-bdo" class="ghost">Fetch</button>
+              <button id="btn-update-bdo" class="primary">Update</button>
+              <button id="btn-delete-user" class="danger">Delete user</button>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <textarea id="bdo-editor" rows="8" placeholder='{"hello":"world"}'></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="card console">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Console</p>
+          <h2>Request log</h2>
+        </div>
+      </div>
+      <pre id="log">Ready...</pre>
+    </div>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

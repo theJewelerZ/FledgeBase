@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fledge Storefront</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .store-hero {
+      padding: 32px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.12), rgba(45,212,191,0.12));
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .product-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .product-card img {
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="top">
+      <div class="brand">
+        <p class="eyebrow">Fledge Base</p>
+        <h1 id="store-name">Mini Store</h1>
+        <p class="muted" id="store-desc"></p>
+      </div>
+      <div class="status-stack">
+        <div class="pills compact">
+          <span class="pill soft">Referral: <strong id="store-ref">-</strong></span>
+          <span class="pill soft">Visibility: <strong id="store-vis">-</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <div class="store-hero">
+      <p class="eyebrow tiny">Featured</p>
+      <div class="product-grid" id="store-products"></div>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Global</p>
+          <h2>All public products</h2>
+        </div>
+        <div class="actions slim">
+          <button id="btn-refresh" class="ghost">Refresh</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="product-grid" id="global-products"></div>
+      </div>
+    </section>
+
+    <div class="card console">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Log</p>
+          <h2>Request log</h2>
+        </div>
+      </div>
+      <pre id="log">Ready...</pre>
+    </div>
+  </div>
+
+  <script type="module">
+    const HOST = "http://104.236.222.102";
+    const ENDPOINTS = {
+      bdo: `${HOST}:3003`,
+      sanora: `${HOST}:7243`
+    };
+
+    const log = (msg) => {
+      const el = document.getElementById("log");
+      const t = new Date().toLocaleTimeString();
+      if (el) el.textContent = `[${t}] ${msg}\\n` + el.textContent;
+      console.log(msg);
+    };
+
+    const storeElems = {
+      name: document.getElementById("store-name"),
+      desc: document.getElementById("store-desc"),
+      ref: document.getElementById("store-ref"),
+      vis: document.getElementById("store-vis"),
+      storeGrid: document.getElementById("store-products"),
+      globalGrid: document.getElementById("global-products")
+    };
+
+    // Helpers
+    const fetchJSON = async (url) => {
+      const res = await fetch(url);
+      const txt = await res.text();
+      let body = {};
+      try { body = txt ? JSON.parse(txt) : {}; } catch (e) { body = { raw: txt }; }
+      if (!res.ok) throw new Error(body?.error || body?.message || res.statusText);
+      log(`HTTP ${res.status} ${url} -> ${txt.slice(0,120)}`);
+      return body;
+    };
+
+    const renderProducts = (container, products) => {
+      if (!container) return;
+      container.innerHTML = "";
+      if (!products || products.length === 0) {
+        const d = document.createElement("div");
+        d.className = "muted";
+        d.textContent = "No products.";
+        container.appendChild(d);
+        return;
+      }
+      products.forEach((p) => {
+        const card = document.createElement("div");
+        card.className = "product-card";
+        if (p.photoUrl) {
+          const img = document.createElement("img");
+          img.src = p.photoUrl;
+          card.appendChild(img);
+        }
+        const title = document.createElement("div");
+        title.className = "title";
+        title.textContent = p.title || "(untitled)";
+        card.appendChild(title);
+
+        const desc = document.createElement("div");
+        desc.className = "muted";
+        desc.textContent = p.description || "";
+        card.appendChild(desc);
+
+        const meta = document.createElement("div");
+        meta.className = "pills compact";
+        const price = document.createElement("span");
+        price.className = "pill";
+        price.textContent = `${p.price || 0} USD`;
+        meta.appendChild(price);
+        const pub = document.createElement("span");
+        pub.className = "pill";
+        pub.textContent = p.isPublic ? "Public" : "Private";
+        meta.appendChild(pub);
+        card.appendChild(meta);
+
+        container.appendChild(card);
+      });
+    };
+
+    const loadStore = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const emojicode = params.get("code"); // preferred
+        const storeIdParam = params.get("storeId");
+        let store = null;
+        let storeId = storeIdParam || null;
+
+        if (emojicode) {
+          const data = await fetchJSON(`${ENDPOINTS.bdo}/emoji/${encodeURIComponent(emojicode)}`);
+          store = data.bdo?.store || {};
+          storeId = store?.referralCode || storeIdParam || data.pubKey;
+          log(`Loaded store via emojicode ${emojicode}`);
+        }
+
+        if (!store && storeIdParam) {
+          try {
+            const short = await fetchJSON(`${ENDPOINTS.bdo}/short/${encodeURIComponent(storeIdParam)}`);
+            const bdoData = short.bdo || {};
+            store = bdoData.store || store;
+            storeId = store?.referralCode || storeIdParam || short.pubKey;
+            log(`Loaded store via shortcode ${storeIdParam}`);
+          } catch (err) {
+            log(`Shortcode lookup failed: ${err.message}`);
+          }
+        }
+
+        if (store) {
+          storeElems.name.textContent = store.name || "Fledge Store";
+          storeElems.desc.textContent = store.description || "";
+          storeElems.ref.textContent = store.referralLink || store.referralCode || emojicode || "-";
+          storeElems.vis.textContent = store.isPublic ? "Public" : "Private";
+        } else {
+          storeElems.name.textContent = "Fledge Store";
+          storeElems.desc.textContent = "Mini store view. Use ?code=<emojicode> or ?storeId= to filter products.";
+          storeElems.ref.textContent = storeId || "-";
+          storeElems.vis.textContent = "-";
+        }
+
+        return storeId;
+      } catch (err) {
+        log(`Store load failed: ${err.message}`);
+        return null;
+      }
+    };
+
+    const loadGlobal = async (filterStoreId = null) => {
+      try {
+        const products = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
+        let filtered = (products || []).filter((p) => p.isPublic ?? true);
+        if (filterStoreId) {
+          filtered = filtered.filter((p) => (p.storeId || "") === filterStoreId);
+        }
+        renderProducts(storeElems.globalGrid, filtered);
+      } catch (err) {
+        log(`Global load failed: ${err.message}`);
+      }
+    };
+
+    const loadMine = async () => {
+      try {
+        // In this public page, we don't have owner identity; skip.
+        renderProducts(storeElems.storeGrid, []);
+      } catch (err) {
+        log(`Store products load failed: ${err.message}`);
+      }
+    };
+
+    document.getElementById("btn-refresh")?.addEventListener("click", async () => {
+      await loadGlobal(currentStoreId);
+    });
+
+    let currentStoreId = null;
+
+    (async () => {
+      currentStoreId = await loadStore();
+      await loadMine();
+      await loadGlobal(currentStoreId);
+    })();
+  </script>
+</body>
+</html>
