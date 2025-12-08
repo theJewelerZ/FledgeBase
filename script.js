@@ -9,6 +9,7 @@ const ENDPOINTS = {
 };
 const SANORA = `${HOST}:7243`;
 const PROF = `${HOST}:3012`;
+const ADDIE = `${HOST}:3005`;
 
 const state = {
   keys: null,
@@ -19,6 +20,8 @@ const state = {
   profile: {},
   store: {},
   sanoraUuid: "",
+  addieUuid: "",
+  editingProduct: null,
   products: [],
   globalProducts: [],
   profProfile: null,
@@ -89,6 +92,11 @@ const getInputValue = (id) => {
   return el ? el.value.trim() : "";
 };
 
+const setText = (id, value) => {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value ?? "";
+};
+
 const saveState = () => {
   try {
     localStorage.setItem(
@@ -97,6 +105,7 @@ const saveState = () => {
         keys: state.keys,
         uuid: state.uuid,
         sanoraUuid: state.sanoraUuid,
+        addieUuid: state.addieUuid,
         hash: state.hash,
         emojicode: state.emojicode,
         profile: state.profile,
@@ -116,6 +125,7 @@ const restoreState = () => {
     state.keys = parsed.keys || null;
     state.uuid = parsed.uuid || "";
     state.sanoraUuid = parsed.sanoraUuid || "";
+    state.addieUuid = parsed.addieUuid || "";
     state.hash = parsed.hash || "";
     state.emojicode = parsed.emojicode || "";
     state.profile = parsed.profile || {};
@@ -147,9 +157,11 @@ const updateSessionView = () => {
   const uuidEl = document.getElementById("session-uuid");
   const emojiEl = document.getElementById("session-emoji");
   const hashEl = document.getElementById("session-hash");
+  const addieEl = document.getElementById("addie-uuid");
   if (uuidEl) uuidEl.textContent = state.uuid || "-";
   if (emojiEl) emojiEl.textContent = state.emojicode || "-";
   if (hashEl) hashEl.textContent = state.hash || "-";
+  if (addieEl) addieEl.textContent = state.addieUuid || "-";
 
   const mintBtn = document.getElementById("btn-mint");
   if (mintBtn) mintBtn.disabled = !state.keys;
@@ -204,6 +216,64 @@ const getProfileForm = () => ({
 const extractProfile = (bdoData) => (bdoData && typeof bdoData === "object" ? bdoData.profile || {} : {});
 
 const extractStore = (bdoData) => (bdoData && typeof bdoData === "object" ? bdoData.store || {} : {});
+
+const clearProductForm = () => {
+  setInput("product-title", "");
+  setInput("product-price", "");
+  setInput("product-photo", "");
+  const descEl = document.getElementById("product-description");
+  if (descEl) descEl.value = "";
+};
+
+const populateProductForm = (product = {}) => {
+  setInput("product-title", product.title || "");
+  setInput("product-price", product.price || "");
+  setInput("product-photo", product.photoUrl || "");
+  const descEl = document.getElementById("product-description");
+  if (descEl) descEl.value = product.description || "";
+  const visEl = document.getElementById("product-public");
+  if (visEl) visEl.value = product.visibility || (product.isPublic ? "global" : "store") || "global";
+};
+
+const updateProductEditStatus = () => {
+  if (state.editingProduct) {
+    const { title, storeId } = state.editingProduct;
+    setText("product-editing-status", `Editing "${title || "(untitled)"}"${storeId ? ` · storeId ${storeId}` : ""}`);
+    const saveBtn = document.getElementById("btn-save-product");
+    if (saveBtn) saveBtn.textContent = "Update product";
+  } else {
+    setText("product-editing-status", "");
+    const saveBtn = document.getElementById("btn-save-product");
+    if (saveBtn) saveBtn.textContent = "Save product";
+  }
+};
+
+const startEditingProduct = (product) => {
+  state.editingProduct = {
+    title: product.title,
+    description: product.description,
+    price: product.price,
+    photoUrl: product.photoUrl,
+    visibility: product.visibility || (product.isPublic ? "global" : "store"),
+    storeId: product.storeId
+  };
+  populateProductForm(state.editingProduct);
+  updateProductEditStatus();
+  const card = document.getElementById("products-card");
+  if (card) {
+    card.classList.add("editing");
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  log(`Editing product "${product.title || ""}"`);
+};
+
+const clearProductEditState = () => {
+  state.editingProduct = null;
+  clearProductForm();
+  updateProductEditStatus();
+  const card = document.getElementById("products-card");
+  if (card) card.classList.remove("editing");
+};
 
 
 const setStoreForm = (store = {}) => {
@@ -384,6 +454,46 @@ const sanoraCreateUser = async () => {
   return user;
 };
 
+// Addie client
+const addieCreateUser = async () => {
+  ensureKeys();
+  const timestamp = Date.now().toString();
+  const message = timestamp + state.keys.pubKey;
+  const signature = await sessionless.sign(message, state.keys.privateKey);
+  log("PUT addie /user/create");
+  const user = await fetchJSON(`${ADDIE}/user/create`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ timestamp, pubKey: state.keys.pubKey, signature })
+  });
+  state.addieUuid = user.uuid || user.userUUID || state.addieUuid;
+  const badge = document.getElementById("addie-uuid");
+  if (badge) badge.textContent = state.addieUuid || "-";
+  saveState();
+  return user;
+};
+
+const addieAttachStripe = async (name, email) => {
+  ensureKeys();
+  if (!state.addieUuid) throw new Error("No Addie user yet");
+  const timestamp = Date.now().toString();
+  const message = timestamp + state.addieUuid + name + email;
+  const signature = await sessionless.sign(message, state.keys.privateKey);
+  const country = (getInputValue("addie-country") || "US").toUpperCase();
+  log("PUT addie /user/:uuid/processor/stripe");
+  return await fetchJSON(`${ADDIE}/user/${state.addieUuid}/processor/stripe`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      timestamp,
+      name,
+      email,
+      country,
+      signature
+    })
+  });
+};
+
 const fetchProfProfile = async (identifier) => {
   try {
     const url = `${PROF}/profile/${encodeURIComponent(identifier)}`;
@@ -407,6 +517,7 @@ const sanoraUpsertProduct = async ({ title, description, price, photoUrl, visibi
   const message = timestamp + sanoraUuid + title + description + price;
   const signature = await sessionless.sign(message, state.keys.privateKey);
   const isPublic = visibility === "global";
+  const storeId = state.editingProduct?.storeId || state.store?.referralCode || sanoraUuid;
   const payload = {
     title,
     description,
@@ -416,7 +527,7 @@ const sanoraUpsertProduct = async ({ title, description, price, photoUrl, visibi
     photoUrl,
     isPublic,
     visibility: visibility || (isPublic ? "global" : "store"),
-    storeId: state.store?.referralCode || sanoraUuid
+    storeId
   };
   log(`PUT sanora product ${title}`);
   return await fetchJSON(`${SANORA}/user/${sanoraUuid}/product/${encodeURIComponent(title)}`, {
@@ -573,6 +684,11 @@ const renderProductList = (targetId, items) => {
     copyId.textContent = "Copy ID";
     copyId.style.cursor = "pointer";
     copyId.onclick = () => navigator.clipboard?.writeText(p.productId || p.id || "");
+    const edit = document.createElement("span");
+    edit.className = "pill";
+    edit.textContent = "Edit";
+    edit.style.cursor = "pointer";
+    edit.onclick = () => startEditingProduct(p);
     const toggle = document.createElement("span");
     toggle.className = "pill";
     toggle.textContent = vis === "global" ? "Set store-only" : "Set global";
@@ -585,7 +701,8 @@ const renderProductList = (targetId, items) => {
           description: p.description,
           price: p.price,
           photoUrl: p.photoUrl,
-          visibility: nextVis
+          visibility: nextVis,
+          storeId: p.storeId
         });
         await handleLoadMyProducts();
         await handleLoadGlobal();
@@ -594,6 +711,7 @@ const renderProductList = (targetId, items) => {
       }
     };
     right.appendChild(copyId);
+    right.appendChild(edit);
     right.appendChild(toggle);
     li.appendChild(left);
     li.appendChild(right);
@@ -643,8 +761,16 @@ const handleSaveProduct = async () => {
     const visVal = document.getElementById("product-public")?.value || "global";
     const visibility = visVal;
     if (!title || !description) throw new Error("Title and description required");
-    await sanoraUpsertProduct({ title, description, price, photoUrl, visibility });
+    await sanoraUpsertProduct({
+      title,
+      description,
+      price,
+      photoUrl,
+      visibility,
+      storeId: state.editingProduct?.storeId
+    });
     await handleLoadMyProducts();
+    clearProductEditState();
     log("Product saved");
   } catch (err) {
     log(`Save product failed: ${err.message}`);
@@ -683,6 +809,29 @@ const handleCopyProfLink = () => {
   if (!id) return;
   const url = `${PROF}/profile/${encodeURIComponent(id)}`;
   navigator.clipboard?.writeText(url).then(() => log("Profile URL copied"));
+};
+
+const handleAddieUser = async () => {
+  try {
+    const user = await addieCreateUser();
+    const badge = document.getElementById("addie-uuid");
+    if (badge) badge.textContent = user.uuid || user.userUUID || "-";
+    log("Addie user created");
+  } catch (err) {
+    log(`Addie user failed: ${err.message}`);
+  }
+};
+
+const handleAddieStripe = async () => {
+  try {
+    const name = getInputValue("addie-name");
+    const email = getInputValue("addie-email");
+    if (!name || !email) throw new Error("Name and email required");
+    const res = await addieAttachStripe(name, email);
+    log(`Stripe processor attached: ${JSON.stringify(res)}`);
+  } catch (err) {
+    log(`Attach Stripe failed: ${err.message}`);
+  }
 };
 
 const handleRestoreLogin = async () => {
@@ -773,9 +922,11 @@ const handleMint = async () => {
     const cont = await continuebeeCreate(hash);
     const bdoResp = await bdoCreate(hash);
     const sanoraUser = await sanoraCreateUser();
+    const addieUser = await addieCreateUser().catch(() => null);
 
     state.uuid = bdoResp.uuid || cont.userUUID || cont.uuid || "";
     state.sanoraUuid = sanoraUser.uuid || sanoraUser.userUUID || state.uuid;
+    state.addieUuid = addieUser?.uuid || addieUser?.userUUID || state.addieUuid || "";
     state.emojicode = bdoResp.emojiShortcode || "";
 
     setInput("login-uuid", state.uuid);
@@ -816,6 +967,8 @@ const handleLogin = async () => {
     await continuebeeVerify(uuid, hash);
     const sanoraUser = await sanoraCreateUser();
     state.sanoraUuid = sanoraUser.uuid || sanoraUser.userUUID || state.sanoraUuid || uuid;
+    const addieUser = await addieCreateUser().catch(() => null);
+    state.addieUuid = addieUser?.uuid || addieUser?.userUUID || state.addieUuid || "";
 
     try {
       const emoji = await bdoFetchEmojicode(pub);
@@ -895,7 +1048,9 @@ const clearSession = () => {
   state.hash = "";
   state.emojicode = "";
   state.bdo = null;
+  state.editingProduct = null;
   // keep keys unless full logout
+  clearProductEditState();
   saveState();
   updateSessionView();
 };
@@ -936,12 +1091,15 @@ const wireEvents = () => {
   document.getElementById("btn-load-my-products")?.addEventListener("click", handleLoadMyProducts);
   document.getElementById("btn-load-global")?.addEventListener("click", handleLoadGlobal);
   document.getElementById("btn-seed-products")?.addEventListener("click", handleSeedProducts);
+  document.getElementById("btn-cancel-edit")?.addEventListener("click", () => clearProductEditState());
   document.getElementById("btn-restore-login")?.addEventListener("click", handleRestoreLogin);
   document.getElementById("btn-export-id")?.addEventListener("click", handleExportIdentity);
   document.getElementById("btn-import-id")?.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (file) handleImportIdentity(file);
   });
+  document.getElementById("btn-addie-user")?.addEventListener("click", handleAddieUser);
+  document.getElementById("btn-addie-stripe")?.addEventListener("click", handleAddieStripe);
   document.getElementById("btn-copy-uuid")?.addEventListener("click", () => {
     if (state.uuid) navigator.clipboard?.writeText(state.uuid).then(() => log("UUID copied"));
   });
@@ -980,6 +1138,8 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   restoreState();
   if (!getInputValue("hash-input")) setInput("hash-input", randHash());
+  if (!getInputValue("addie-country")) setInput("addie-country", "US");
   updateSessionView();
+  updateProductEditStatus();
   wireEvents();
 });

@@ -140,7 +140,7 @@
       </div>
 
       <div class="column">
-        <div class="card">
+        <div class="card" id="products-card">
           <div class="card-header">
             <div>
               <p class="eyebrow">Products</p>
@@ -148,6 +148,7 @@
             </div>
             <div class="actions slim">
               <button id="btn-save-product" class="primary">Save product</button>
+              <button id="btn-cancel-edit" class="ghost">Cancel edit</button>
               <button id="btn-load-my-products" class="ghost">Refresh mine</button>
               <button id="btn-load-global" class="ghost">Refresh global</button>
               <button id="btn-seed-products" class="ghost">Seed starter products</button>
@@ -196,6 +197,9 @@
             <div class="form-row">
               <label for="product-description">Description</label>
               <textarea id="product-description" rows="3" placeholder="Describe it"></textarea>
+            </div>
+            <div class="form-row">
+              <div id="product-editing-status" class="muted small"></div>
             </div>
             <div class="form-row two">
               <div>
@@ -265,6 +269,39 @@
           </div>
           <div class="card-body vertical-gap">
             <textarea id="bdo-editor" rows="8" placeholder='{"hello":"world"}'></textarea>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Payments</p>
+              <h2>Addie (test)</h2>
+              <p class="muted small">Uses backend Stripe test keys; attach processor for payouts.</p>
+            </div>
+            <div class="actions slim">
+              <button id="btn-addie-user" class="secondary">Create Addie user</button>
+              <button id="btn-addie-stripe" class="primary">Attach Stripe (test)</button>
+            </div>
+          </div>
+          <div class="card-body vertical-gap">
+            <div class="form-row two">
+              <div>
+                <label for="addie-name">Name</label>
+                <input id="addie-name" type="text" placeholder="Full name" />
+              </div>
+              <div>
+                <label for="addie-email">Email</label>
+                <input id="addie-email" type="email" placeholder="you@example.com" />
+              </div>
+              <div>
+                <label for="addie-country">Country (2-letter)</label>
+                <input id="addie-country" type="text" placeholder="US" maxlength="2" />
+              </div>
+            </div>
+            <div class="pills compact">
+              <span class="pill soft">Addie UUID: <strong id="addie-uuid">-</strong></span>
+            </div>
           </div>
         </div>
       </div>

@@ -115,6 +115,8 @@
       globalGrid: document.getElementById("global-products")
     };
 
+    let currentStoreId = null;
+
     // Helpers
     const fetchJSON = async (url) => {
       const res = await fetch(url);
@@ -126,14 +128,20 @@
       return body;
     };
 
-    const renderProducts = (container, products) => {
+    const renderEmpty = (container, message) => {
+      if (!container) return;
+      container.innerHTML = "";
+      const d = document.createElement("div");
+      d.className = "muted";
+      d.textContent = message;
+      container.appendChild(d);
+    };
+
+    const renderProducts = (container, products, opts = {}) => {
       if (!container) return;
       container.innerHTML = "";
       if (!products || products.length === 0) {
-        const d = document.createElement("div");
-        d.className = "muted";
-        d.textContent = "No products.";
-        container.appendChild(d);
+        renderEmpty(container, "No products.");
         return;
       }
       products.forEach((p) => {
@@ -164,6 +172,12 @@
         pub.className = "pill";
         pub.textContent = p.isPublic ? "Public" : "Private";
         meta.appendChild(pub);
+        if (opts.showStoreMeta && (p.storeId || opts.storeRef)) {
+          const store = document.createElement("span");
+          store.className = "pill";
+          store.textContent = `Store: ${p.storeId || opts.storeRef}`;
+          meta.appendChild(store);
+        }
         card.appendChild(meta);
 
         container.appendChild(card);
@@ -216,6 +230,22 @@
       }
     };
 
+    const loadStoreProducts = async (storeId) => {
+      if (!storeId) {
+        renderEmpty(storeElems.storeGrid, "Pass ?code=<emojicode> or ?storeId= to view this store's products.");
+        return;
+      }
+      try {
+        const products = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
+        const filtered = (products || []).filter((p) => (p.storeId || "") === storeId);
+        renderProducts(storeElems.storeGrid, filtered, { showStoreMeta: true, storeRef: storeId });
+        log(`Loaded ${filtered.length} products for store ${storeId}`);
+      } catch (err) {
+        log(`Store products load failed: ${err.message}`);
+        renderEmpty(storeElems.storeGrid, "Could not load store products.");
+      }
+    };
+
     const loadGlobal = async (filterStoreId = null) => {
       try {
         const products = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
@@ -223,30 +253,28 @@
         if (filterStoreId) {
           filtered = filtered.filter((p) => (p.storeId || "") === filterStoreId);
         }
-        renderProducts(storeElems.globalGrid, filtered);
+        renderProducts(storeElems.globalGrid, filtered, { showStoreMeta: true });
       } catch (err) {
         log(`Global load failed: ${err.message}`);
       }
     };
 
-    const loadMine = async () => {
-      try {
-        // In this public page, we don't have owner identity; skip.
-        renderProducts(storeElems.storeGrid, []);
-      } catch (err) {
-        log(`Store products load failed: ${err.message}`);
-      }
-    };
-
     document.getElementById("btn-refresh")?.addEventListener("click", async () => {
+      await loadStoreProducts(currentStoreId);
       await loadGlobal(currentStoreId);
     });
 
-    let currentStoreId = null;
-
     (async () => {
       currentStoreId = await loadStore();
-      await loadMine();
+      if (!currentStoreId) {
+        storeElems.name.textContent = "Fledge Store";
+        storeElems.desc.textContent = "Store not found. Pass ?code=<emojicode> or ?storeId= to view a mini store.";
+        storeElems.ref.textContent = "-";
+        storeElems.vis.textContent = "-";
+        renderEmpty(storeElems.storeGrid, "No store selected.");
+      } else {
+        await loadStoreProducts(currentStoreId);
+      }
       await loadGlobal(currentStoreId);
     })();
   </script>

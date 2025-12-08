@@ -79,6 +79,10 @@ body {
   box-shadow: 0 20px 60px rgba(0,0,0,0.35);
   backdrop-filter: blur(6px);
 }
+.card.editing {
+  border-color: var(--secondary);
+  box-shadow: 0 0 0 1px rgba(45,212,191,0.4), 0 20px 60px rgba(0,0,0,0.35);
+}
 
 .card-header {
   display: flex;
