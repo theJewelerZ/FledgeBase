@@ -80,6 +80,21 @@ const log = (msg) => {
   console.log(msg);
 };
 
+const copyToClipboard = async (text) => {
+  if (!text) throw new Error("Nothing to copy");
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  // Fallback for insecure contexts
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  ta.remove();
+};
+
 const randHash = () => `hash-${Math.random().toString(16).slice(2, 8)}`;
 
 const setInput = (id, value) => {
@@ -275,15 +290,37 @@ const clearProductEditState = () => {
   if (card) card.classList.remove("editing");
 };
 
+const deriveStoreId = () => {
+  return state.store?.referralCode || state.sanoraUuid || state.uuid || state.emojicode || "";
+};
+
+const buildStoreLink = (storeId = deriveStoreId()) => {
+  if (!storeId) return "";
+  const origin = (window?.location?.origin || HOST || "").replace(/\/$/, "");
+  return `${origin}/store.html?storeId=${encodeURIComponent(storeId)}`;
+};
+
+const resolveStoreLink = (store = {}) => {
+  const code = store?.referralCode || deriveStoreId();
+  const hasLink = !!store?.referralCode || (state.products?.length || 0) > 0;
+  if (store.referralLink && store.referralLink.startsWith("http")) return store.referralLink;
+  return hasLink && code ? buildStoreLink(code) : "";
+};
 
 const setStoreForm = (store = {}) => {
   setInput("store-name", store.name || "");
   const pubEl = document.getElementById("store-public");
   if (pubEl) pubEl.value = (store.isPublic ?? true).toString();
   const refEl = document.getElementById("store-referral");
-  if (refEl) refEl.textContent = store.referralLink || "-";
+  const link = resolveStoreLink(store);
+  if (refEl) refEl.textContent = link || "-";
   const codeEl = document.getElementById("store-code");
-  if (codeEl) codeEl.textContent = store.referralCode || state.emojicode || "-";
+  if (codeEl) codeEl.textContent = store.referralCode || deriveStoreId() || "-";
+  const visitBtn = document.getElementById("btn-visit-store");
+  if (visitBtn) {
+    visitBtn.disabled = !link;
+    visitBtn.dataset.href = link || "";
+  }
 };
 
 const setProfPreview = (profile = null, message = "") => {
@@ -517,7 +554,7 @@ const sanoraUpsertProduct = async ({ title, description, price, photoUrl, visibi
   const message = timestamp + sanoraUuid + title + description + price;
   const signature = await sessionless.sign(message, state.keys.privateKey);
   const isPublic = visibility === "global";
-  const storeId = state.editingProduct?.storeId || state.store?.referralCode || sanoraUuid;
+  const storeId = state.editingProduct?.storeId || deriveStoreId();
   const payload = {
     title,
     description,
@@ -593,13 +630,13 @@ const handleStoreSave = async () => {
     const storeName = getInputValue("store-name") || "My Fledge Store";
     const isPublic = (document.getElementById("store-public")?.value || "true") === "true";
     const referralCode = state.store.referralCode || generateStoreCode();
-    const referralLink = `${window.location.origin}/r/${referralCode}`;
-  const store = {
-    name: storeName,
-    isPublic,
-    referralCode,
-    referralLink
-  };
+    const referralLink = resolveStoreLink({ referralCode });
+    const store = {
+      name: storeName,
+      isPublic,
+      referralCode,
+      referralLink
+    };
     const nextBdo = { ...baseBdo, store };
     enqueueBdoUpdate(async () => {
       const resp = await bdoUpdate(state.uuid, state.hash, nextBdo);
@@ -657,6 +694,49 @@ const applyFilters = (items) => {
     if (storeId && (p.storeId || "") !== storeId) return false;
     if (query && !(p.title || "").toLowerCase().includes(query.toLowerCase())) return false;
     return true;
+  });
+};
+
+const normalizeSanoraProducts = (data) => {
+  const arr = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.value)
+    ? data.value
+    : Array.isArray(data?.products)
+    ? data.products
+    : Array.isArray(data?.data)
+    ? data.data
+    : [];
+  const expanded = [];
+  arr.forEach((item) => {
+    if (!item) return;
+    if (Array.isArray(item)) {
+      expanded.push(...item);
+      return;
+    }
+    if (typeof item === "object") {
+      const keys = Object.keys(item);
+      if (keys.length && !item.title && !item.description) {
+        keys.forEach((key) => {
+          const val = item[key];
+          if (val && typeof val === "object") {
+            expanded.push({ ...val, productId: val.productId || val.id || key, title: val.title || key });
+          }
+        });
+        return;
+      }
+    }
+    expanded.push(item);
+  });
+  return expanded.map((p) => {
+    const vis = p.visibility || (p.isPublic ? "global" : "store") || "global";
+    return {
+      ...p,
+      title: p.title || p.name || "",
+      visibility: vis,
+      isPublic: vis === "global",
+      storeId: p.storeId || ""
+    };
   });
 };
 
@@ -722,12 +802,9 @@ const renderProductList = (targetId, items) => {
 const handleLoadMyProducts = async () => {
   try {
     const products = await sanoraListMyProducts();
-    state.products = Object.values(products || {}).map((p) => ({
-      ...p,
-      isPublic: p.isPublic ?? true,
-      visibility: p.visibility || ((p.isPublic ?? true) ? "global" : "store")
-    }));
+    state.products = normalizeSanoraProducts(products);
     renderProductList("product-list", applyFilters(state.products));
+    setStoreForm(state.store);
     saveState();
     log("Loaded my products");
   } catch (err) {
@@ -738,13 +815,12 @@ const handleLoadMyProducts = async () => {
 const handleLoadGlobal = async () => {
   try {
     const products = await sanoraListGlobal();
-    // products is array
-    const filtered = (products || []).filter((p) => p.isPublic ?? true).map((p) => ({
+    const normalized = normalizeSanoraProducts(products).map((p) => ({
       ...p,
-      visibility: p.visibility || ((p.isPublic ?? true) ? "global" : "store")
-    }));
-    state.globalProducts = filtered;
-    renderProductList("global-list", applyFilters(filtered));
+      storeId: p.storeId || deriveStoreId() || p.storeId
+    })).filter((p) => p.visibility === "global");
+    state.globalProducts = normalized;
+    renderProductList("global-list", applyFilters(normalized));
     log("Loaded global products");
   } catch (err) {
     log(`Load global failed: ${err.message}`);
@@ -1083,9 +1159,26 @@ const wireEvents = () => {
   document.getElementById("btn-load-profile")?.addEventListener("click", handleProfileLoad);
   document.getElementById("btn-save-profile")?.addEventListener("click", handleProfileSave);
   document.getElementById("btn-create-store")?.addEventListener("click", handleStoreSave);
-  document.getElementById("btn-copy-ref")?.addEventListener("click", () => {
-    const ref = state.store?.referralLink;
-    if (ref) navigator.clipboard?.writeText(ref).then(() => log("Referral link copied"));
+  document.getElementById("btn-visit-store")?.addEventListener("click", () => {
+    const link = resolveStoreLink(state.store || {});
+    if (!link) {
+      log("No store link yet. Save store first.");
+      return;
+    }
+    window.open(link, "_blank");
+  });
+  document.getElementById("btn-copy-ref")?.addEventListener("click", async () => {
+    const ref = resolveStoreLink(state.store || {});
+    if (!ref) {
+      log("No store link yet. Save store first.");
+      return;
+    }
+    try {
+      await copyToClipboard(ref);
+      log("Store link copied");
+    } catch (err) {
+      log(`Copy failed: ${err.message}`);
+    }
   });
   document.getElementById("btn-save-product")?.addEventListener("click", handleSaveProduct);
   document.getElementById("btn-load-my-products")?.addEventListener("click", handleLoadMyProducts);

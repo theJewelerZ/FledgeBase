@@ -137,6 +137,53 @@
       container.appendChild(d);
     };
 
+    const normalizeProducts = (data) => {
+      const arr = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.value)
+        ? data.value
+        : Array.isArray(data?.products)
+        ? data.products
+        : Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.items)
+        ? data.items
+        : [];
+
+      const flattened = [];
+      arr.forEach((item) => {
+        if (!item) return;
+        if (Array.isArray(item)) {
+          flattened.push(...item);
+          return;
+        }
+        if (typeof item === "object") {
+          const keys = Object.keys(item || {});
+          if (keys.length && !item.title && !item.description) {
+            keys.forEach((key) => {
+              const val = item[key];
+              if (val && typeof val === "object") {
+                flattened.push({ ...val, productId: val.productId || val.id || key, title: val.title || key });
+              }
+            });
+            return;
+          }
+        }
+        flattened.push(item);
+      });
+
+      return flattened.map((p) => {
+        const vis = p.visibility || (p.isPublic ? "global" : "store") || "global";
+        return {
+          ...p,
+          title: p.title || p.name || "",
+          visibility: vis,
+          isPublic: vis === "global",
+          storeId: p.storeId || ""
+        };
+      });
+    };
+
     const renderProducts = (container, products, opts = {}) => {
       if (!container) return;
       container.innerHTML = "";
@@ -236,8 +283,16 @@
         return;
       }
       try {
-        const products = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
-        const filtered = (products || []).filter((p) => (p.storeId || "") === storeId);
+        const resp = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
+        const products = normalizeProducts(resp).map((p) => ({
+          ...p,
+          storeId: p.storeId || storeId // fallback: assume current store if missing
+        }));
+        const filtered = (products || []).filter((p) => {
+          const vis = p.visibility || (p.isPublic ? "global" : "store");
+          if (vis === "private") return false;
+          return (p.storeId || "") === storeId;
+        });
         renderProducts(storeElems.storeGrid, filtered, { showStoreMeta: true, storeRef: storeId });
         log(`Loaded ${filtered.length} products for store ${storeId}`);
       } catch (err) {
@@ -248,8 +303,15 @@
 
     const loadGlobal = async (filterStoreId = null) => {
       try {
-        const products = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
-        let filtered = (products || []).filter((p) => p.isPublic ?? true);
+        const resp = await fetchJSON(`${ENDPOINTS.sanora}/products/base`);
+        let filtered = normalizeProducts(resp).map((p) => ({
+          ...p,
+          storeId: p.storeId || filterStoreId || p.storeId || ""
+        }));
+        filtered = filtered.filter((p) => {
+          const vis = p.visibility || (p.isPublic ? "global" : "store");
+          return vis === "global";
+        });
         if (filterStoreId) {
           filtered = filtered.filter((p) => (p.storeId || "") === filterStoreId);
         }
