@@ -2,14 +2,14 @@ import { secp256k1 } from "https://esm.sh/ethereum-cryptography/secp256k1";
 import { keccak256 } from "https://esm.sh/ethereum-cryptography/keccak.js";
 import { utf8ToBytes, bytesToHex, hexToBytes } from "https://esm.sh/ethereum-cryptography/utils.js";
 
-const HOST = "http://104.236.222.102";
+const HOST = "https://base.thefledge.com";
 const ENDPOINTS = {
-  continuebee: `${HOST}:2999`,
-  bdo: `${HOST}:3003`
+  continuebee: `${HOST}/2999`,
+  bdo: `${HOST}/3003`
 };
-const SANORA = `${HOST}:7243`;
-const PROF = `${HOST}:3012`;
-const ADDIE = `${HOST}:3005`;
+const SANORA = `${HOST}/7243`;
+const PROF = `${HOST}/3012`;
+const ADDIE = `${HOST}/3005`;
 
 const state = {
   keys: null,
@@ -1226,13 +1226,11 @@ const wireEvents = () => {
 };
 
 window.addEventListener("DOMContentLoaded", () => {
-  if (window.location.protocol === "https:") {
-    log("Warning: page over HTTPS; backend is HTTP. Use http://localhost or allow mixed content.");
-  }
   restoreState();
   if (!getInputValue("hash-input")) setInput("hash-input", randHash());
   if (!getInputValue("addie-country")) setInput("addie-country", "US");
   updateSessionView();
   updateProductEditStatus();
   wireEvents();
+  log(`Using backend host ${HOST}`);
 });

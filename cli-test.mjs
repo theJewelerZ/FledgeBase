@@ -19,7 +19,7 @@ secp.utils.hmacSha256Sync = (key, ...msgs) =>
 
 
 // ---------- CONFIG ----------
-const HOST = 'http://104.236.222.102';
+const HOST = 'https://base.thefledge.com';
 
 const SERVICES = {
   continuebee: { port: 2999, method: 'PUT', path: '/user/create',        type: 'body_put'   },
@@ -72,7 +72,7 @@ async function testService(name, keys) {
     return;
   }
 
-  const url = `${HOST}:${svc.port}${svc.path}`;
+  const url = `${HOST}/${svc.port}${svc.path}`;
   const ts = Date.now().toString();
 
   /** @type {import('node-fetch').RequestInit} */
